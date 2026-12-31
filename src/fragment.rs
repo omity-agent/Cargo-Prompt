@@ -13,22 +13,33 @@ impl From<&Diagnostic> for Detail {
         }
     }
 }
-#[derive(Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub struct Excerpt {
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct SourceRange {
     pub line_start: usize,
     pub column_start: usize,
     pub line_end: usize,
     pub column_end: usize,
-    pub text: Vec<SourceLine>,
-    pub expansion: Option<Box<Expansion>>,
 }
-impl From<&Span> for Excerpt {
+impl From<&Span> for SourceRange {
     fn from(span: &Span) -> Self {
         Self {
             line_start: span.line_start,
             column_start: span.column_start,
             line_end: span.line_end,
             column_end: span.column_end,
+        }
+    }
+}
+#[derive(Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct Excerpt {
+    pub range: SourceRange,
+    pub text: Vec<SourceLine>,
+    pub expansion: Option<Box<Expansion>>,
+}
+impl From<&Span> for Excerpt {
+    fn from(span: &Span) -> Self {
+        Self {
+            range: SourceRange::from(span),
             text: span.text.clone(),
             expansion: span.expansion.clone(),
         }

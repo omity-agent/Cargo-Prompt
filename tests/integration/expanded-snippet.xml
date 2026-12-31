@@ -1,10 +1,8 @@
 <Snippet start="7:5" end="10:6">
-<Highlight start="7:5" end="10:6">
     match token {
         _ => "雪",
 
     }
-</Highlight>
 <Expansion macro="demo!">
 <CallSite path="src/call.rs" start="3:1" end="4:2">
 <Line number="3">demo!(</Line>

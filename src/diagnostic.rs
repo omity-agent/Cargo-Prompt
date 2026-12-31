@@ -4,6 +4,8 @@ use serde::Deserialize;
 pub enum CargoMessage {
     #[serde(rename = "compiler-message")]
     Diagnostic { message: Diagnostic },
+    #[serde(rename = "build-finished")]
+    Finished { success: bool },
     #[serde(other)]
     Other,
 }

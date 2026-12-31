@@ -2,3 +2,6 @@
 {"reason":"compiler-message","message":{"message":"`-W lint` implied by `-W group`","code":null,"level":"note","spans":[],"children":[{"message":"useful standalone detail","code":null,"level":"note","spans":[],"children":[]}]}}
 {"reason":"compiler-message","message":{"message":"for a full list of items that can appear in modules, see <https://example.invalid/root>","code":null,"level":"note","spans":[],"children":[]}}
 {"reason":"compiler-message","message":{"message":"to override `-W clippy::all` add `#[allow(clippy::sample)]`","code":null,"level":"help","spans":[],"children":[]}}
+{"reason":"compiler-message","message":{"message":"mismatched types","code":{"code":"E0308"},"level":"error","spans":[],"children":[{"message":"the full name for the type has been written to 'target/debug/deps/sample build.long-type-123.txt'","code":null,"level":"note","spans":[],"children":[]},{"message":"consider using `--verbose` to print the full type name to the console","code":null,"level":"note","spans":[],"children":[]}]}}
+{"reason":"compiler-message","message":{"message":"1 warning emitted","level":"warning","spans":[],"children":[]}}
+{"reason":"compiler-message","message":{"message":"24 warnings emitted","level":"warning","spans":[],"children":[]}}

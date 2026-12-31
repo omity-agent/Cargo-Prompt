@@ -20,8 +20,15 @@ impl Display for Failure {
     }
 }
 impl Error for Failure {}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum BuildStatus {
+    Incomplete,
+    Failed,
+    Succeeded,
+}
 #[inline]
-pub fn format<R, W>(reader: R, mut writer: W) -> Result<(), Report<Failure>>
+pub fn format<R, W>(reader: R, mut writer: W) -> Result<BuildStatus, Report<Failure>>
 where
     R: BufRead,
     W: Write,
@@ -30,6 +37,7 @@ where
         .change_context(Failure("invalid diagnostic message filters"))?;
     let omissions =
         RegexSet::new(patterns).change_context(Failure("invalid diagnostic message patterns"))?;
+    let mut status = BuildStatus::Incomplete;
     let mut diagnostics = Diagnostics::default();
     for (index, line) in reader.lines().enumerate() {
         let input = line.change_context(Failure("could not read Cargo output"))?;
@@ -44,13 +52,22 @@ where
         let event = sonic_rs::from_str::<CargoMessage>(trimmed)
             .change_context(Failure("invalid Cargo JSON message"))
             .attach_with(|| format!("output line index: {index}"))?;
-        if let CargoMessage::Diagnostic { message } = event {
-            diagnostics.insert(&message, &omissions);
+        match event {
+            CargoMessage::Diagnostic { message } => diagnostics.insert(&message, &omissions),
+            CargoMessage::Finished { success } => {
+                status = if success {
+                    BuildStatus::Succeeded
+                } else {
+                    BuildStatus::Failed
+                };
+            }
+            CargoMessage::Other => {}
         }
     }
     output::write(&diagnostics, &mut writer)
         .change_context(Failure("could not write the diagnostic report"))?;
     writer
         .flush()
-        .change_context(Failure("could not flush the diagnostic report"))
+        .change_context(Failure("could not flush the diagnostic report"))?;
+    Ok(status)
 }

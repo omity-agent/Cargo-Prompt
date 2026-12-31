@@ -1,5 +1,5 @@
 use crate::forwarding::Invocation;
-use cargo_prompt::{Failure, format};
+use cargo_prompt::{BuildStatus, Failure, format};
 use error_stack::{Report, ResultExt as _};
 use std::{
     env,
@@ -44,13 +44,16 @@ pub fn run(invocation: &Invocation) -> Result<ExitCode, Report<Failure>> {
     let status = child
         .wait()
         .change_context(Failure("could not wait for cargo clippy"))?;
-    if let Err(error) = report_result {
+    if let Err(error) = report_result.as_ref() {
         eprintln!("error: {error:?}");
     }
     if let Err(error) = drain_result {
         eprintln!("error: {error:?}");
     }
-    if let Err(error) = run_formatter(&cargo, invocation) {
+    if status.success()
+        && matches!(report_result, Ok(BuildStatus::Succeeded))
+        && let Err(error) = run_formatter(&cargo, invocation)
+    {
         eprintln!("error: {error:?}");
     }
     let code = status

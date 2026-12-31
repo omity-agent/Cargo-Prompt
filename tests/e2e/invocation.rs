@@ -53,16 +53,15 @@ fn exercise(directory: &Path) {
     for omitted in ["for further information visit", "implied by", "to override"] {
         assert!(!warnings.contains(omitted), "{warnings}");
     }
+    let mut prompt = Command::new(binary);
+    prompt.arg("--manifest-path").arg(&manifest);
     for (text, expected) in [
         ("pub fn broken() { let _: u8 = \"mismatch\"; }\n", "<E0308>"),
         ("let item = 1;\n", "expected item"),
     ] {
         fs::write(&source, text).unwrap();
-        let failure = Command::new(binary)
-            .arg("--manifest-path")
-            .arg(&manifest)
-            .output()
-            .unwrap();
+        let failure = prompt.output().unwrap();
+        assert_eq!(fs::read_to_string(&source).unwrap(), text);
         assert_eq!(failure.status.code(), Some(101_i32));
         let errors = String::from_utf8(failure.stdout).unwrap();
         assert!(errors.starts_with("<Error>\n"));
@@ -71,17 +70,12 @@ fn exercise(directory: &Path) {
     }
     fs::write(&source, "pub fn clean() {}\n").unwrap();
     fs::write(directory.join("rustfmt.toml"), "max_width = false\n").unwrap();
-    let formatting_failure = Command::new(binary)
-        .arg("--manifest-path")
-        .arg(&manifest)
-        .output()
-        .unwrap();
+    let formatting_failure = prompt.output().unwrap();
     assert!(formatting_failure.status.success());
-    assert!(
-        String::from_utf8(formatting_failure.stderr)
-            .unwrap()
-            .contains("cargo fmt failed")
-    );
+    assert!(String::from_utf8_lossy(&formatting_failure.stderr).contains("cargo fmt failed"));
+    let help = prompt.arg("--help").output().unwrap();
+    assert!(help.status.success());
+    assert!(!String::from_utf8_lossy(&help.stderr).contains("cargo fmt failed"));
 }
 #[test]
 fn cargo_dispatch_formats_sources_and_preserves_clippy_status() {

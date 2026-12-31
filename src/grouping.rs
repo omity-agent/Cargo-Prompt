@@ -4,15 +4,30 @@ use crate::{
 };
 use alloc::collections::{BTreeMap, BTreeSet};
 use regex::RegexSet;
+fn is_warning_summary(message: &str) -> bool {
+    let Some((count, summary)) = message.split_once(' ') else {
+        return false;
+    };
+    matches!(summary, "warning emitted" | "warnings emitted")
+        && !count.is_empty()
+        && count.bytes().all(|byte| byte.is_ascii_digit())
+}
 fn is_omitted(diagnostic: &Diagnostic, omissions: &RegexSet) -> bool {
-    matches!(diagnostic.level.as_str(), "note" | "help")
-        && diagnostic.code.is_none()
-        && (diagnostic.message == "try"
-            || (diagnostic
-                .spans
-                .iter()
-                .all(|span| span.suggested_replacement.is_none())
-                && omissions.is_match(&diagnostic.message)))
+    if diagnostic.code.is_some() {
+        return false;
+    }
+    match diagnostic.level.as_str() {
+        "warning" => diagnostic.spans.is_empty() && is_warning_summary(&diagnostic.message),
+        "note" | "help" => {
+            diagnostic.message == "try"
+                || (diagnostic
+                    .spans
+                    .iter()
+                    .all(|span| span.suggested_replacement.is_none())
+                    && omissions.is_match(&diagnostic.message))
+        }
+        _ => false,
+    }
 }
 #[derive(Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Severity {

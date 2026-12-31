@@ -1,6 +1,6 @@
 use crate::{
     diagnostic::{Expansion, SourceLine, Span},
-    fragment::{Annotations, Detail, Excerpt},
+    fragment::{Annotations, Detail, Excerpt, SourceRange},
     grouping::Diagnostics,
 };
 use alloc::collections::BTreeSet;
@@ -12,52 +12,72 @@ fn detail(writer: &mut impl Write, info: &Detail) -> io::Result<()> {
     }
     writeln!(writer, ">{}</Detail>", info.message)
 }
-fn source(
+fn open_range(
     writer: &mut impl Write,
-    start: usize,
-    text: &[SourceLine],
-    highlighted: bool,
+    tag: &str,
+    range: SourceRange,
+    path: Option<&str>,
 ) -> io::Result<()> {
-    if highlighted
-        && let Some((first, rest)) = text.split_first()
-        && let Some(last) = rest.last()
-    {
-        let end = start
-            .checked_add(rest.len())
-            .ok_or_else(|| io::Error::other("source line number overflow"))?;
-        writeln!(
-            writer,
-            "<Highlight start=\"{start}:{}\" end=\"{end}:{}\">",
-            first.highlight_start, last.highlight_end
-        )?;
-        for line in text {
-            writeln!(writer, "{}", line.text)?;
-        }
-        return writeln!(writer, "</Highlight>");
+    write!(writer, "<{tag}")?;
+    if let Some(name) = path {
+        write!(writer, " path=\"{name}\"")?;
     }
-    for (offset, line) in text.iter().enumerate() {
-        let number = start
-            .checked_add(offset)
-            .ok_or_else(|| io::Error::other("source line number overflow"))?;
-        if highlighted {
-            writeln!(
-                writer,
-                "<Highlight start=\"{number}:{}\" end=\"{number}:{}\">{}</Highlight>",
-                line.highlight_start, line.highlight_end, line.text
-            )?;
-        } else {
-            writeln!(writer, "<Line number=\"{number}\">{}</Line>", line.text)?;
-        }
+    write!(
+        writer,
+        " start=\"{}:{}\" end=\"{}:{}\">",
+        range.line_start, range.column_start, range.line_end, range.column_end
+    )
+}
+fn line_number(start: usize, offset: usize) -> io::Result<usize> {
+    start
+        .checked_add(offset)
+        .ok_or_else(|| io::Error::other("source line number overflow"))
+}
+fn plain_source(writer: &mut impl Write, text: &[SourceLine]) -> io::Result<()> {
+    for line in text {
+        writeln!(writer, "{}", line.text)?;
     }
     Ok(())
 }
+fn highlight_range(start: usize, text: &[SourceLine]) -> io::Result<Option<SourceRange>> {
+    let Some((last, preceding)) = text.split_last() else {
+        return Ok(None);
+    };
+    Ok(Some(SourceRange {
+        line_start: start,
+        column_start: text[0].highlight_start,
+        line_end: line_number(start, preceding.len())?,
+        column_end: last.highlight_end,
+    }))
+}
+fn source(
+    writer: &mut impl Write,
+    text: &[SourceLine],
+    highlight: Option<SourceRange>,
+) -> io::Result<()> {
+    let Some(range) = highlight else {
+        return plain_source(writer, text);
+    };
+    open_range(writer, "Highlight", range, None)?;
+    if text.len() == 1 {
+        return writeln!(writer, "{}</Highlight>", text[0].text);
+    }
+    writeln!(writer)?;
+    plain_source(writer, text)?;
+    writeln!(writer, "</Highlight>")
+}
 fn location(writer: &mut impl Write, tag: &str, span: &Span) -> io::Result<()> {
-    writeln!(
-        writer,
-        "<{tag} path=\"{}\" start=\"{}:{}\" end=\"{}:{}\">",
-        span.file_name, span.line_start, span.column_start, span.line_end, span.column_end
-    )?;
-    source(writer, span.line_start, &span.text, tag != "CallSite")?;
+    open_range(writer, tag, SourceRange::from(span), Some(&span.file_name))?;
+    writeln!(writer)?;
+    if tag == "CallSite" {
+        for (offset, line) in span.text.iter().enumerate() {
+            let number = line_number(span.line_start, offset)?;
+            writeln!(writer, "<Line number=\"{number}\">{}</Line>", line.text)?;
+        }
+    } else {
+        let highlight = highlight_range(span.line_start, &span.text)?;
+        source(writer, &span.text, highlight)?;
+    }
     expansion(writer, span.expansion.as_deref())?;
     writeln!(writer, "</{tag}>")
 }
@@ -78,16 +98,24 @@ fn snippet(
     annotations: &Annotations,
     notes: &BTreeSet<Detail>,
 ) -> io::Result<()> {
-    writeln!(
-        writer,
-        "<Snippet start=\"{}:{}\" end=\"{}:{}\">",
-        excerpt.line_start, excerpt.column_start, excerpt.line_end, excerpt.column_end
-    )?;
-    source(writer, excerpt.line_start, &excerpt.text, true)?;
+    let highlight = highlight_range(excerpt.range.line_start, &excerpt.text)?
+        .filter(|range| *range != excerpt.range);
+    let mut details = annotations.details.difference(notes).peekable();
+    open_range(writer, "Snippet", excerpt.range, None)?;
+    if excerpt.text.len() == 1
+        && highlight.is_none()
+        && annotations.labels.is_empty()
+        && details.peek().is_none()
+        && excerpt.expansion.is_none()
+    {
+        return writeln!(writer, "{}</Snippet>", excerpt.text[0].text);
+    }
+    writeln!(writer)?;
+    source(writer, &excerpt.text, highlight)?;
     for label in &annotations.labels {
         writeln!(writer, "<Label>{label}</Label>")?;
     }
-    for info in annotations.details.difference(notes) {
+    for info in details {
         detail(writer, info)?;
     }
     expansion(writer, excerpt.expansion.as_deref())?;
